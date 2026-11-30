@@ -1,4 +1,7 @@
+import { FollowButton } from "./follow-button";
+
 type ProfileHeaderProps = {
+  profileId?: string;
   username: string;
   totalLogs: number;
   averageRating: number | null;
@@ -7,6 +10,7 @@ type ProfileHeaderProps = {
 };
 
 export function ProfileHeader({
+  profileId,
   username,
   totalLogs,
   averageRating,
@@ -15,7 +19,10 @@ export function ProfileHeader({
 }: ProfileHeaderProps) {
   return (
     <header className="mb-4 space-y-2 border-b pb-4">
-      <h1 className="text-2xl font-semibold tracking-tight">@{username}</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">@{username}</h1>
+        {profileId ? <FollowButton profileId={profileId} /> : null}
+      </div>
       <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
         <span>
           <strong className="font-medium text-foreground">{totalLogs}</strong> logs
