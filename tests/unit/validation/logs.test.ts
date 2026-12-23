@@ -54,4 +54,26 @@ describe("insertLogSchema", () => {
       }),
     ).toThrow();
   });
+
+  it("defaults genre to an empty string when omitted", () => {
+    expect(insertLogSchema.parse({ ...base, rating: 4 }).genre).toBe("");
+  });
+
+  it.each([
+    ["  rock ", "Rock"],
+    ["HIP-HOP", "Hip-Hop"],
+    ["indian   classical", "Indian Classical"],
+    ["  Math   Rock ", "Math Rock"],
+    ["   ", ""],
+  ])("normalizes genre %j to %j", (input, expected) => {
+    expect(
+      insertLogSchema.parse({ ...base, rating: 4, genre: input }).genre,
+    ).toBe(expected);
+  });
+
+  it("rejects a genre longer than 50 characters", () => {
+    expect(() =>
+      insertLogSchema.parse({ ...base, rating: 4, genre: "a".repeat(51) }),
+    ).toThrow("Genre is too long");
+  });
 });

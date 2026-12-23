@@ -2,6 +2,37 @@ import { z } from "zod";
 
 export const shelfEnum = z.enum(["listened", "want to listen"]);
 
+export const GENRE_SUGGESTIONS = [
+  "Ambient",
+  "Blues",
+  "Bollywood",
+  "Classical",
+  "Country",
+  "Electronic",
+  "Folk",
+  "Hip-Hop",
+  "Indian Classical",
+  "Indie",
+  "Jazz",
+  "Metal",
+  "Pop",
+  "Punk",
+  "R&B",
+  "Reggae",
+  "Rock",
+  "Soul",
+] as const;
+
+// Genres are grouped by exact label in diagnostics and the logbook filter, so
+// "rock" and " Rock " must be stored the same way as the suggested "Rock".
+export function normalizeGenre(value: string): string {
+  const cleaned = value.trim().replace(/\s+/g, " ");
+  const suggestion = GENRE_SUGGESTIONS.find(
+    (genre) => genre.toLowerCase() === cleaned.toLowerCase(),
+  );
+  return suggestion ?? cleaned;
+}
+
 export const insertLogSchema = z.object({
   album_id: z.string().min(1),
   album_name: z.string().min(1),
@@ -18,6 +49,12 @@ export const insertLogSchema = z.object({
   review_text: z
     .string()
     .max(2000, "Review is too long")
+    .optional()
+    .default(""),
+  genre: z
+    .string()
+    .transform(normalizeGenre)
+    .pipe(z.string().max(50, "Genre is too long"))
     .optional()
     .default(""),
 });

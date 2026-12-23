@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { RatingStars } from "@/components/log/rating-stars";
-import { insertLogSchema, shelfEnum } from "@/lib/validation/logs";
+import { GENRE_SUGGESTIONS, insertLogSchema, shelfEnum } from "@/lib/validation/logs";
 
 type Album = {
   id: string;
@@ -36,6 +36,7 @@ const logFormSchema = insertLogSchema.pick({
   rating: true,
   shelves: true,
   review_text: true,
+  genre: true,
 });
 
 type LogFormState = z.infer<typeof logFormSchema>;
@@ -46,6 +47,7 @@ export function AlbumLogDialog({ album, disabled }: AlbumLogDialogProps) {
     rating: 4.0,
     shelves: ["listened"],
     review_text: "",
+    genre: "",
   });
   const [error, setError] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -70,6 +72,7 @@ export function AlbumLogDialog({ album, disabled }: AlbumLogDialogProps) {
           rating: parsed.rating,
           shelves: parsed.shelves,
           review_text: parsed.review_text ?? "",
+          genre: parsed.genre || null,
           created_at: new Date().toISOString(),
         };
 
@@ -108,6 +111,7 @@ export function AlbumLogDialog({ album, disabled }: AlbumLogDialogProps) {
         rating: parsed.rating,
         shelves: parsed.shelves,
         review_text: parsed.review_text ?? "",
+        genre: parsed.genre || null,
         user_id: user.id,
       };
 
@@ -229,6 +233,30 @@ export function AlbumLogDialog({ album, disabled }: AlbumLogDialogProps) {
                 Want to listen
               </Button>
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="genre" className="text-sm font-medium">
+              Genre (optional)
+            </label>
+            <Input
+              id="genre"
+              list="genre-suggestions"
+              placeholder="e.g., Electronic"
+              maxLength={50}
+              value={form.genre}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  genre: event.target.value,
+                }))
+              }
+            />
+            <datalist id="genre-suggestions">
+              {GENRE_SUGGESTIONS.map((genre) => (
+                <option key={genre} value={genre} />
+              ))}
+            </datalist>
           </div>
 
           <div className="space-y-1">
