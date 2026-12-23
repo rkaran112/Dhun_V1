@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { describeMutationError } from "@/lib/http";
+import { invalidateLogQueries } from "@/lib/log-queries";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MonthDivider } from "@/components/logbook/month-divider";
@@ -196,7 +197,7 @@ function LogbookContent() {
     mutationFn: updateLogOnServer,
     onSuccess: () => {
       setActionError(null);
-      queryClient.invalidateQueries({ queryKey: ["logbook-logs"] });
+      invalidateLogQueries(queryClient);
     },
     onError: (err: unknown) => {
       setActionError(describeMutationError(err, "Failed to save your changes. Please try again."));
@@ -207,7 +208,7 @@ function LogbookContent() {
     mutationFn: deleteLogOnServer,
     onSuccess: () => {
       setActionError(null);
-      queryClient.invalidateQueries({ queryKey: ["logbook-logs"] });
+      invalidateLogQueries(queryClient);
     },
     onError: (err: unknown) => {
       setActionError(describeMutationError(err, "Failed to delete this entry. Please try again."));

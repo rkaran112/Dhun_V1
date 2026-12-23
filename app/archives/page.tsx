@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { describeMutationError, parseApiErrorMessage } from "@/lib/http";
+import { invalidateLogQueries } from "@/lib/log-queries";
 
 import type { AlbumSearchResult } from "@/lib/spotify/service";
 
@@ -751,8 +752,7 @@ export default function ArchivesPage() {
     mutationFn: logShelfItemOnServer,
     onSuccess: () => {
       setShelfError(null);
-      queryClient.invalidateQueries({ queryKey: ["shelf-logs"] });
-      queryClient.invalidateQueries({ queryKey: ["logbook-logs"] });
+      invalidateLogQueries(queryClient);
     },
     onError: (err: unknown) => {
       setShelfError(describeMutationError(err, "Failed to log this item. Please try again."));
@@ -763,7 +763,7 @@ export default function ArchivesPage() {
     mutationFn: removeShelfItemOnServer,
     onSuccess: () => {
       setShelfError(null);
-      queryClient.invalidateQueries({ queryKey: ["shelf-logs"] });
+      invalidateLogQueries(queryClient);
     },
     onError: (err: unknown) => {
       setShelfError(describeMutationError(err, "Failed to remove this item. Please try again."));

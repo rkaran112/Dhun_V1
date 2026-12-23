@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { describeMutationError } from "@/lib/http";
+import { invalidateLogQueries } from "@/lib/log-queries";
 import {
   Dialog,
   DialogContent,
@@ -124,7 +125,7 @@ export function AlbumLogDialog({ album, disabled }: AlbumLogDialogProps) {
       return payload;
     },
     onSuccess: (created) => {
-      queryClient.invalidateQueries({ queryKey: ["recent-logs"] });
+      invalidateLogQueries(queryClient);
       setOpen(false);
 
       if (created && typeof window !== "undefined") {
