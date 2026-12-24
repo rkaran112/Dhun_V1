@@ -31,16 +31,13 @@ Dhun (internally referred to as "Musicd" in the UI) lets users search Spotify fo
    ```bash
    npm install
    ```
-2. Configure environment variables (read from `lib/spotify/service.ts` and `lib/supabase/*`; no `.env.example` is checked in, so create a `.env.local` yourself):
-   ```
-   SPOTIFY_CLIENT_ID=
-   SPOTIFY_CLIENT_SECRET=
-   NEXT_PUBLIC_SUPABASE_URL=
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=
-   SUPABASE_SERVICE_ROLE_KEY=
+2. Copy the example environment file and fill in your Spotify and Supabase credentials:
+   ```bash
+   cp .env.example .env.local
    ```
    Without these, the app still renders but Supabase-backed features return empty/no-op results and Spotify search will fail with a clear error message.
-3. Run the dev server:
+3. Create the database tables in a **new** Supabase project by running `supabase/migrations/20261224000000_initial_schema.sql` in the Supabase SQL editor (or with `supabase db push`). It defines all tables, indexes and row level security policies. It is meant for an empty project: if the tables already exist it stops with an error, so compare it with your current schema instead. Then enable the Spotify provider under Supabase Auth for sign-in.
+4. Run the dev server:
    ```bash
    npm run dev
    ```
@@ -59,11 +56,11 @@ npm run test:e2e  # playwright e2e tests
 
 The app is more built-out than a typical scaffold — most core screens (search, logging, feed, ranked lists, shelves, diagnostics, profile) have real implementations with Supabase queries, loading/error states, and unit + e2e tests. That said, it is not production-ready:
 
-- **No database schema/migrations in the repo.** Code references Supabase tables (`profiles`, `logs`, `follows`, `ranked_lists`, `ranked_list_items`) and columns (e.g. `shelves`, `genre`) that must exist for any of this to work, but there is no SQL/migration file defining them anywhere in the repo — the schema is implicit and undocumented.
-- **No `.env.example`** — required environment variables have to be inferred from source.
+- **Genres are never recorded.** The logbook and diagnostics read a `genre` column, but the log flow does not write it, so logs fall back to a default label.
+- **Following has no UI.** The mainframe can show a following-only feed, but nothing in the app creates `follows` rows yet.
 - Several data paths have an "E2E test mode" branch (checking `localStorage` for `MUSICD_E2E_TEST_USER`/`MUSICD_E2E_LOGS`) alongside the real Supabase path, which is useful for tests but adds branching that should eventually be isolated from production code.
 - `components/log/album-search.tsx` has its own inline test-mode stub result, separate from the shared search flow — minor duplication.
 - Server-side Supabase client (`lib/supabase/server.ts`) falls back to the anon key if `SUPABASE_SERVICE_ROLE_KEY` isn't set, which is a workable dev fallback but should not be relied on for anything requiring elevated privileges.
 - No CI configuration was found in the repo (no `.github/workflows`), so lint/test/build are not automatically enforced.
 
-In short: the frontend and API-route logic for the core features are implemented, but the project is missing the database schema and environment documentation needed to actually stand it up from a fresh clone.
+In short: the core features are implemented and the project can be set up from a fresh clone, but the gaps above remain.
