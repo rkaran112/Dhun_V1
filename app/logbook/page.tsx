@@ -176,7 +176,23 @@ export function groupLogsByMonth(logs: DiaryLog[]): GroupedLogs[] {
   }));
 }
 
+// useSearchParams opts its subtree into client-side rendering, so it needs a
+// Suspense boundary for `next build` to prerender this route.
 export default function LogbookPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+          <p className="text-sm text-muted-foreground">Loading your logbook…</p>
+        </div>
+      }
+    >
+      <LogbookContent />
+    </React.Suspense>
+  );
+}
+
+function LogbookContent() {
   const searchParams = useSearchParams();
   const [search, setSearch] = React.useState("");
   const highlightedAlbumId = searchParams.get("albumId");
