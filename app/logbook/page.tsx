@@ -176,7 +176,7 @@ export function groupLogsByMonth(logs: DiaryLog[]): GroupedLogs[] {
   }));
 }
 
-export default function LogbookPage() {
+function LogbookContent() {
   const searchParams = useSearchParams();
   const [search, setSearch] = React.useState("");
   const highlightedAlbumId = searchParams.get("albumId");
@@ -321,5 +321,21 @@ export default function LogbookPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// useSearchParams needs a Suspense boundary, otherwise prerendering this page
+// fails the production build.
+export default function LogbookPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <p className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-muted-foreground">
+          Loading your logbook…
+        </p>
+      }
+    >
+      <LogbookContent />
+    </React.Suspense>
   );
 }
