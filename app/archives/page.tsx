@@ -14,6 +14,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { XIcon } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -203,6 +204,35 @@ async function reorderListItemsOnServer(payload: {
   }
 }
 
+async function removeListItemOnServer(payload: {
+  listId: string;
+  itemId: string;
+}): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+
+  const { error } = await supabase
+    .from("ranked_list_items")
+    .delete()
+    .eq("id", payload.itemId)
+    .eq("list_id", payload.listId);
+
+  if (error) throw new Error(error.message);
+}
+
+// The list's items are removed with it by the foreign key's "on delete cascade".
+async function deleteListOnServer(listId: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+
+  const { error } = await supabase
+    .from("ranked_lists")
+    .delete()
+    .eq("id", listId);
+
+  if (error) throw new Error(error.message);
+}
+
 async function fetchShelfLogs(): Promise<ShelfLog[]> {
   const isBrowser = typeof window !== "undefined";
   const isTestMode =
@@ -385,7 +415,25 @@ export function reorderItems(
   return reordered.map((item, index) => ({ ...item, rank: index + 1 }));
 }
 
-function SortableListItem({ item }: { item: RankedListItem }) {
+/**
+ * Rank for an album appended to `items`. Removing an album leaves a gap in the
+ * stored ranks, so the item count can't be used: it could repeat a taken rank.
+ */
+export function getNextRank(items: Pick<RankedListItem, "rank">[]): number {
+  return items.reduce((max, item) => Math.max(max, item.rank), 0) + 1;
+}
+
+function SortableListItem({
+  item,
+  position,
+  onRemove,
+  isRemoving,
+}: {
+  item: RankedListItem;
+  position: number;
+  onRemove: () => void;
+  isRemoving: boolean;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: item.id,
   });
@@ -399,33 +447,48 @@ function SortableListItem({ item }: { item: RankedListItem }) {
     <li
       ref={setNodeRef}
       style={style}
-      {...attributes}
-      {...listeners}
-      className="flex cursor-grab items-center gap-2 rounded-md border bg-muted/40 px-2 py-1 text-xs hover:bg-muted"
+      className="flex items-center gap-1 rounded-md border bg-muted/40 pr-1 text-xs hover:bg-muted"
     >
-      <span className="w-6 text-center text-[11px] font-semibold text-muted-foreground">
-        {item.rank}
-      </span>
-      {item.cover_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={item.cover_url}
-          alt={item.album_name}
-          className="h-8 w-8 rounded object-cover"
-        />
-      ) : (
-        <div className="flex h-8 w-8 items-center justify-center rounded bg-background text-[9px] text-muted-foreground">
-          No cover
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-xs font-medium leading-tight">
-          {item.album_name}
-        </div>
-        <div className="truncate text-[11px] text-muted-foreground">
-          {item.artist_name}
+      {/* The drag handle excludes the remove button so the two don't compete. */}
+      <div
+        {...attributes}
+        {...listeners}
+        className="flex min-w-0 flex-1 cursor-grab items-center gap-2 px-2 py-1"
+      >
+        <span className="w-6 text-center text-[11px] font-semibold text-muted-foreground">
+          {position}
+        </span>
+        {item.cover_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={item.cover_url}
+            alt={item.album_name}
+            className="h-8 w-8 rounded object-cover"
+          />
+        ) : (
+          <div className="flex h-8 w-8 items-center justify-center rounded bg-background text-[9px] text-muted-foreground">
+            No cover
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs font-medium leading-tight">
+            {item.album_name}
+          </div>
+          <div className="truncate text-[11px] text-muted-foreground">
+            {item.artist_name}
+          </div>
         </div>
       </div>
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`Remove ${item.album_name} from list`}
+        disabled={isRemoving}
+        onClick={onRemove}
+      >
+        <XIcon />
+      </Button>
     </li>
   );
 }
@@ -527,6 +590,44 @@ function RankedListCard({ list }: { list: RankedList }) {
     },
   });
 
+  const removeItemMutation = useMutation({
+    mutationFn: removeListItemOnServer,
+    onSuccess: (_result, { itemId }) => {
+      setListError(null);
+      queryClient.setQueryData<RankedList[]>(["ranked-lists"], (current) =>
+        current?.map((existing) =>
+          existing.id === list.id
+            ? {
+                ...existing,
+                items: existing.items.filter((item) => item.id !== itemId),
+              }
+            : existing,
+        ),
+      );
+    },
+    onError: (err: unknown) => {
+      setListError(describeMutationError(err, "Failed to remove this album. Please try again."));
+    },
+  });
+
+  const deleteListMutation = useMutation({
+    mutationFn: deleteListOnServer,
+    onSuccess: () => {
+      queryClient.setQueryData<RankedList[]>(["ranked-lists"], (current) =>
+        current?.filter((existing) => existing.id !== list.id),
+      );
+    },
+    onError: (err: unknown) => {
+      setListError(describeMutationError(err, "Failed to delete this list. Please try again."));
+    },
+  });
+
+  const handleDeleteList = () => {
+    if (window.confirm(`Delete "${list.name}"? This cannot be undone.`)) {
+      deleteListMutation.mutate(list.id);
+    }
+  };
+
   return (
     <Card className="space-y-3 p-4">
       <div className="flex items-baseline justify-between gap-2">
@@ -536,11 +637,23 @@ function RankedListCard({ list }: { list: RankedList }) {
             <p className="text-xs text-muted-foreground">{list.description}</p>
           ) : null}
         </div>
-        {list.created_at ? (
-          <p className="text-[11px] text-muted-foreground">
-            {new Date(list.created_at).toLocaleDateString()}
-          </p>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          {list.created_at ? (
+            <p className="text-[11px] text-muted-foreground">
+              {new Date(list.created_at).toLocaleDateString()}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label={`Delete list ${list.name}`}
+            disabled={deleteListMutation.isPending}
+            onClick={handleDeleteList}
+          >
+            {deleteListMutation.isPending ? "Deleting…" : "Delete"}
+          </Button>
+        </div>
       </div>
 
       <div className="space-y-2">
@@ -572,7 +685,7 @@ function RankedListCard({ list }: { list: RankedList }) {
                   addMutation.mutate({
                     listId: list.id,
                     album,
-                    nextRank: items.length + 1,
+                    nextRank: getNextRank(items),
                   })
                 }
                 className="flex items-center gap-2 rounded-md border bg-background px-2 py-1 text-left text-xs hover:bg-muted"
@@ -621,7 +734,23 @@ function RankedListCard({ list }: { list: RankedList }) {
                 No albums yet. Search above to start building this list.
               </p>
             ) : (
-              items.map((item) => <SortableListItem key={item.id} item={item} />)
+              items.map((item, index) => (
+                <SortableListItem
+                  key={item.id}
+                  item={item}
+                  position={index + 1}
+                  isRemoving={
+                    removeItemMutation.isPending &&
+                    removeItemMutation.variables?.itemId === item.id
+                  }
+                  onRemove={() =>
+                    removeItemMutation.mutate({
+                      listId: list.id,
+                      itemId: item.id,
+                    })
+                  }
+                />
+              ))
             )}
           </ol>
         </SortableContext>
