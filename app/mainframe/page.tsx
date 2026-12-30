@@ -57,7 +57,11 @@ async function fetchFeedPage(scope: FeedScope, pageParam: number): Promise<FeedP
 
   if (scope === "following") {
     const { data: authData, error: authError } = await supabase.auth.getUser();
-    if (authError || !authData.user) {
+    // A missing session is just the signed-out state; anything else is a failure.
+    if (authError && authError.name !== "AuthSessionMissingError") {
+      throw new Error(authError.message);
+    }
+    if (!authData.user) {
       return { logs: [], nextPage: null };
     }
     userId = authData.user.id;
@@ -71,7 +75,10 @@ async function fetchFeedPage(scope: FeedScope, pageParam: number): Promise<FeedP
       .select("followed_id")
       .eq("follower_id", userId);
 
-    if (followsError || !follows || follows.length === 0) {
+    if (followsError) {
+      throw new Error(followsError.message);
+    }
+    if (!follows || follows.length === 0) {
       return { logs: [], nextPage: null };
     }
 
@@ -89,11 +96,11 @@ async function fetchFeedPage(scope: FeedScope, pageParam: number): Promise<FeedP
       ? await baseQuery.in("user_id", followedIds)
       : await baseQuery;
 
-  if (logsError || !logsData) {
-    return { logs: [], nextPage: null };
+  if (logsError) {
+    throw new Error(logsError.message);
   }
 
-  const logs = logsData as FeedLog[];
+  const logs = (logsData ?? []) as FeedLog[];
 
   const uniqueUserIds = Array.from(new Set(logs.map((log) => log.user_id)));
 
@@ -130,6 +137,7 @@ export default function MainframePage() {
     data,
     isLoading,
     isError,
+    isLoadingError,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -174,15 +182,30 @@ export default function MainframePage() {
 
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Loading feed…</p>
-      ) : isError ? (
-        <p className="text-sm text-destructive">Failed to load feed. Please try again.</p>
+      ) : isLoadingError ? (
+        <p role="alert" className="text-sm text-destructive">
+          Failed to load feed. Please try again.
+        </p>
       ) : (
-        <FeedGrid
-          logs={logs}
-          hasMore={!!hasNextPage}
-          onLoadMore={hasNextPage ? () => fetchNextPage() : undefined}
-          isLoadingMore={isFetchingNextPage}
-        />
+        <>
+          <FeedGrid
+            logs={logs}
+            hasMore={!!hasNextPage}
+            onLoadMore={hasNextPage ? () => fetchNextPage() : undefined}
+            isLoadingMore={isFetchingNextPage}
+            emptyMessage={
+              scope === "following"
+                ? "Nothing here yet. Sign in and follow people from their profiles to see their logs here."
+                : undefined
+            }
+          />
+          {/* A failed refresh or "load more" keeps the logs already on screen. */}
+          {isError ? (
+            <p role="alert" className="text-center text-sm text-destructive">
+              Failed to update the feed. Please try again.
+            </p>
+          ) : null}
+        </>
       )}
     </div>
   );

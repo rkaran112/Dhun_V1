@@ -5,13 +5,20 @@ export type FeedGridProps = {
   onLoadMore?: () => void;
   hasMore?: boolean;
   isLoadingMore?: boolean;
+  emptyMessage?: string;
 };
 
-export function FeedGrid({ logs, onLoadMore, hasMore, isLoadingMore }: FeedGridProps) {
+export function FeedGrid({
+  logs,
+  onLoadMore,
+  hasMore,
+  isLoadingMore,
+  emptyMessage = "No activity yet. Once people start logging albums, they will appear here.",
+}: FeedGridProps) {
   if (logs.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No activity yet. Once people start logging albums, they will appear here.
+        {emptyMessage}
       </p>
     );
   }
