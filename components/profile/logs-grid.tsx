@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { RatingStars } from "@/components/log/rating-stars";
 
@@ -27,7 +28,7 @@ export function LogsGrid({ logs }: LogsGridProps) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
       {logs.map((log) => (
-        <Card key={log.id} className="flex flex-col gap-2 p-3">
+        <Card key={log.id} className="relative flex flex-col gap-2 p-3 focus-within:ring-2 focus-within:ring-ring">
           {log.cover_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -43,7 +44,13 @@ export function LogsGrid({ logs }: LogsGridProps) {
           <div className="flex flex-1 flex-col justify-between gap-1">
             <div>
               <div className="text-sm font-medium leading-tight">
-                {log.album_name}
+                <Link
+                  href={`/log/${log.id}`}
+                  prefetch={false}
+                  className="outline-none after:absolute after:inset-0"
+                >
+                  {log.album_name}
+                </Link>
               </div>
               <div className="text-xs text-muted-foreground">
                 {log.artist_name}

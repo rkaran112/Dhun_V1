@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { getFollowStatus, setFollowing } from "@/lib/follows";
@@ -16,6 +17,7 @@ type State =
   | { kind: "ready"; viewerId: string; isFollowing: boolean };
 
 export function FollowButton({ profileId }: FollowButtonProps) {
+  const queryClient = useQueryClient();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +68,8 @@ export function FollowButton({ profileId }: FollowButtonProps) {
     try {
       await setFollowing(supabase, state.viewerId, profileId, next);
       setState({ ...state, isFollowing: next });
+      // The "following" feed depends on who the viewer follows.
+      void queryClient.invalidateQueries({ queryKey: ["mainframe-feed"] });
     } catch (err) {
       setError(
         describeMutationError(

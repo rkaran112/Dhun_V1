@@ -57,7 +57,13 @@ export default async function LogDetailPage({ params }: LogDetailPageProps) {
           <h1 className="text-2xl font-semibold tracking-tight">Log detail</h1>
           {log.username ? (
             <p className="text-sm text-muted-foreground">
-              by <span className="font-medium">@{log.username}</span>
+              by{" "}
+              <Link
+                href={`/${encodeURIComponent(log.username)}`}
+                className="font-medium hover:text-foreground hover:underline"
+              >
+                @{log.username}
+              </Link>
             </p>
           ) : null}
         </div>
