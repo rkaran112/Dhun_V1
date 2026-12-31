@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { getCurrentUserId } from "@/lib/supabase/current-user";
 import { describeMutationError, parseApiErrorMessage } from "@/lib/http";
 import { invalidateLogQueries } from "@/lib/log-queries";
 
@@ -59,22 +60,17 @@ async function fetchRankedLists(): Promise<RankedList[]> {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) return [];
+  const userId = await getCurrentUserId(supabase);
+  if (!userId) return [];
 
   const { data: listsData, error: listsError } = await supabase
     .from("ranked_lists")
     .select("id, name, description, created_at")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
-  if (listsError || !listsData || listsData.length === 0) {
-    return [];
-  }
+  if (listsError) throw new Error(listsError.message);
+  if (!listsData || listsData.length === 0) return [];
 
   const listIds = listsData.map((list) => list.id as string);
 
@@ -86,19 +82,13 @@ async function fetchRankedLists(): Promise<RankedList[]> {
     .in("list_id", listIds)
     .order("rank", { ascending: true });
 
-  if (itemsError || !itemsData) {
-    return listsData.map((list) => ({
-      id: list.id as string,
-      name: list.name as string,
-      description: (list.description as string | null) ?? null,
-      created_at: (list.created_at as string | null) ?? null,
-      items: [],
-    }));
-  }
+  // Never fall back to empty lists here: an album added to a list that only
+  // looks empty would be saved at rank 1, clashing with the real first item.
+  if (itemsError) throw new Error(itemsError.message);
 
   const itemsByList = new Map<string, RankedListItem[]>();
 
-  for (const item of itemsData as RankedListItem[]) {
+  for (const item of (itemsData ?? []) as RankedListItem[]) {
     const key = item.list_id;
     const existing = itemsByList.get(key) ?? [];
     existing.push(item);
@@ -252,24 +242,20 @@ async function fetchShelfLogs(): Promise<ShelfLog[]> {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) return [];
+  const userId = await getCurrentUserId(supabase);
+  if (!userId) return [];
 
   const { data, error } = await supabase
     .from("logs")
     .select(
       "id, album_id, album_name, artist_name, cover_url, rating, shelves, created_at",
     )
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .contains("shelves", ["want to listen"]);
 
-  if (error || !data) return [];
+  if (error) throw new Error(error.message);
 
-  return data as ShelfLog[];
+  return (data ?? []) as ShelfLog[];
 }
 
 async function logShelfItemOnServer(log: ShelfLog): Promise<void> {
@@ -847,6 +833,7 @@ export default function ArchivesPage() {
   const {
     data: lists,
     isLoading: listsLoading,
+    isLoadingError: listsFailed,
   } = useQuery<RankedList[]>({
     queryKey: ["ranked-lists"],
     queryFn: fetchRankedLists,
@@ -855,6 +842,7 @@ export default function ArchivesPage() {
   const {
     data: shelfLogs,
     isLoading: shelfLoading,
+    isLoadingError: shelfFailed,
   } = useQuery<ShelfLog[]>({
     queryKey: ["shelf-logs"],
     queryFn: fetchShelfLogs,
@@ -865,10 +853,11 @@ export default function ArchivesPage() {
     onSuccess: (created) => {
       if (!created) return;
       setCreateListError(null);
-      queryClient.setQueryData<RankedList[]>(["ranked-lists"], (current) => {
-        if (!current) return [created];
-        return [created, ...current];
-      });
+      // With nothing loaded, caching only the new list would hide the others.
+      queryClient.setQueryData<RankedList[]>(["ranked-lists"], (current) =>
+        current ? [created, ...current] : undefined,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["ranked-lists"] });
       setListName("");
       setListDescription("");
     },
@@ -956,6 +945,10 @@ export default function ArchivesPage() {
 
           {listsLoading ? (
             <p className="text-sm text-muted-foreground">Loading your lists…</p>
+          ) : listsFailed ? (
+            <p role="alert" className="text-sm text-destructive">
+              Failed to load your lists. Please try again.
+            </p>
           ) : !lists || lists.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No ranked lists yet. Create one above to get started.
@@ -977,6 +970,10 @@ export default function ArchivesPage() {
           ) : null}
           {shelfLoading ? (
             <p className="text-sm text-muted-foreground">Loading your shelf…</p>
+          ) : shelfFailed ? (
+            <p role="alert" className="text-sm text-destructive">
+              Failed to load your shelf. Please try again.
+            </p>
           ) : (
             <ShelfGrid
               logs={shelfLogs ?? []}

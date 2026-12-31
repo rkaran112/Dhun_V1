@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { getCurrentUserId } from "@/lib/supabase/current-user";
 import { Card } from "@/components/ui/card";
 import { RatingDistribution } from "@/components/diagnostics/rating-distribution";
 import { GenrePie } from "@/components/diagnostics/genre-pie";
@@ -129,23 +130,18 @@ async function fetchDiagnostics(): Promise<DiagnosticsPayload> {
     const supabase = getSupabaseClient();
     if (!supabase) return { ratingBuckets: [], genreSlices: [], timelinePoints: [] };
 
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user) {
+    const userId = await getCurrentUserId(supabase);
+    if (!userId) {
       return { ratingBuckets: [], genreSlices: [], timelinePoints: [] };
     }
 
     const { data, error } = await supabase
       .from("logs")
       .select("rating, shelves, created_at, genre")
-      .eq("user_id", user.id);
+      .eq("user_id", userId);
 
-    if (!error && data) {
-      logs = data as RawLog[];
-    }
+    if (error) throw new Error(error.message);
+    logs = (data ?? []) as RawLog[];
   }
 
   const ratingBuckets = buildRatingBuckets(logs);
@@ -161,7 +157,7 @@ async function fetchDiagnostics(): Promise<DiagnosticsPayload> {
 
 export default function DiagnosticsPage() {
   const router = useRouter();
-  const { data, isLoading } = useQuery<DiagnosticsPayload>({
+  const { data, isLoading, isLoadingError } = useQuery<DiagnosticsPayload>({
     queryKey: ["diagnostics"],
     queryFn: fetchDiagnostics,
   });
@@ -190,20 +186,31 @@ export default function DiagnosticsPage() {
         <p className="text-sm text-muted-foreground">Loading diagnostics…</p>
       ) : null}
 
-      <section className="grid gap-4 md:grid-cols-2">
-        <Card className="p-3">
-          <RatingDistribution buckets={payload.ratingBuckets} />
-        </Card>
-        <Card className="p-3">
-          <GenrePie slices={payload.genreSlices} onSelectGenre={handleSelectGenre} />
-        </Card>
-      </section>
+      {isLoadingError ? (
+        <p role="alert" className="text-sm text-destructive">
+          Failed to load diagnostics. Please try again.
+        </p>
+      ) : (
+        <>
+          <section className="grid gap-4 md:grid-cols-2">
+            <Card className="p-3">
+              <RatingDistribution buckets={payload.ratingBuckets} />
+            </Card>
+            <Card className="p-3">
+              <GenrePie
+                slices={payload.genreSlices}
+                onSelectGenre={handleSelectGenre}
+              />
+            </Card>
+          </section>
 
-      <section>
-        <Card className="p-3">
-          <TimelineGraph points={payload.timelinePoints} />
-        </Card>
-      </section>
+          <section>
+            <Card className="p-3">
+              <TimelineGraph points={payload.timelinePoints} />
+            </Card>
+          </section>
+        </>
+      )}
     </div>
   );
 }

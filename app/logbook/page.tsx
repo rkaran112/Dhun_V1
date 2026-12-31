@@ -4,6 +4,7 @@ import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { getCurrentUserId } from "@/lib/supabase/current-user";
 import { describeMutationError } from "@/lib/http";
 import { invalidateLogQueries } from "@/lib/log-queries";
 import { Input } from "@/components/ui/input";
@@ -36,28 +37,20 @@ async function fetchLogbookLogs(): Promise<DiaryLog[]> {
     return [];
   }
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return [];
-  }
+  const userId = await getCurrentUserId(supabase);
+  if (!userId) return [];
 
   const { data, error } = await supabase
     .from("logs")
     .select(
       "id, album_id, album_name, artist_name, cover_url, rating, shelves, review_text, created_at, genre",
     )
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
-  if (error || !data) {
-    return [];
-  }
+  if (error) throw new Error(error.message);
 
-  return data as DiaryLog[];
+  return (data ?? []) as DiaryLog[];
 }
 
 async function updateLogOnServer(
@@ -186,7 +179,7 @@ function LogbookContent() {
   const highlightRef = React.useRef<HTMLDivElement | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
 
-  const { data, isLoading } = useQuery<DiaryLog[]>({
+  const { data, isLoading, isLoadingError } = useQuery<DiaryLog[]>({
     queryKey: ["logbook-logs"],
     queryFn: fetchLogbookLogs,
   });
@@ -282,6 +275,10 @@ function LogbookContent() {
 
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Loading your logbook…</p>
+      ) : isLoadingError ? (
+        <p role="alert" className="text-sm text-destructive">
+          Failed to load your logbook. Please try again.
+        </p>
       ) : logs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No logs yet. After you log an album, it will appear here.

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { getCurrentUserId } from "@/lib/supabase/current-user";
 import { Card } from "@/components/ui/card";
 import { RatingStars } from "@/components/log/rating-stars";
 
@@ -43,31 +44,23 @@ async function fetchRecentLogs(): Promise<RecentLog[]> {
     return [];
   }
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return [];
-  }
+  const userId = await getCurrentUserId(supabase);
+  if (!userId) return [];
 
   const { data, error } = await supabase
     .from("logs")
     .select("id, album_name, artist_name, cover_url, rating, shelves, created_at")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(10);
 
-  if (error || !data) {
-    return [];
-  }
+  if (error) throw new Error(error.message);
 
-  return data as RecentLog[];
+  return (data ?? []) as RecentLog[];
 }
 
 export function RecentLogs({ isAuthenticated }: RecentLogsProps) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isLoadingError } = useQuery({
     queryKey: ["recent-logs"],
     queryFn: fetchRecentLogs,
   });
@@ -83,6 +76,14 @@ export function RecentLogs({ isAuthenticated }: RecentLogsProps) {
   if (isLoading) {
     return (
       <p className="text-sm text-muted-foreground">Loading recent activity…</p>
+    );
+  }
+
+  if (isLoadingError) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Failed to load recent activity. Please try again.
+      </p>
     );
   }
 
