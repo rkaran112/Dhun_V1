@@ -11,7 +11,9 @@ export function filterLogs(
   return logs.filter((log) => log.shelves.includes("want to listen"));
 }
 
-export function computeStats(logs: ProfileLog[]) {
+export type StatsLog = Pick<ProfileLog, "rating" | "shelves">;
+
+export function computeStats(logs: StatsLog[]) {
   const totalLogs = logs.length;
   const averageRating =
     totalLogs === 0
