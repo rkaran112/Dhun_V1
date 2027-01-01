@@ -26,6 +26,12 @@ test("happy path: search, log, and see recent activity", async ({ page }) => {
 
   await page.getByRole("button", { name: "Save log" }).click();
 
+  // Saving opens the new entry in the logbook; go back home for the feed.
+  await page.waitForURL("**/logbook?albumId=*");
+  await expect(page.getByText("Discovery").first()).toBeVisible();
+  await page.getByRole("link", { name: "Home" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+
   await expect(
     page.getByRole("heading", { name: "Recent activity" }),
   ).toBeVisible();
