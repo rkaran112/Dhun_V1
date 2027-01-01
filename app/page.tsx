@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { AlbumSearch } from "@/components/log/album-search";
 import { RecentLogs } from "@/components/log/recent-logs";
 import { signOutUser } from "@/lib/auth/sign-out";
+import { syncProfile } from "@/lib/profile";
+import { UsernameDialog } from "@/components/profile/username-dialog";
 
 type SessionUser = {
   id: string;
@@ -15,107 +17,68 @@ type SessionUser = {
   username?: string;
 };
 
+async function loadSessionUser(): Promise<SessionUser | null> {
+  // Simple test-mode bypass for E2E tests where Supabase isn't configured.
+  if (window.localStorage.getItem("MUSICD_E2E_TEST_USER") === "true") {
+    return {
+      id: "test-user-id",
+      email: "test@example.com",
+      display_name: "Test User",
+    };
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+
+  const { data, error } = await supabase.auth.getUser();
+
+  // "Auth session missing" is the normal logged-out state when no one is signed in.
+  // Avoid treating it as a hard error in development overlays.
+  if (
+    error &&
+    error.name !== "AuthSessionMissingError" &&
+    error.message !== "Auth session missing!"
+  ) {
+    console.error("Error fetching Supabase user", error.message);
+  }
+  if (error || !data.user) return null;
+
+  const metadata = data.user.user_metadata as {
+    avatar_url?: string;
+    full_name?: string;
+  };
+
+  // Left undefined on failure: guessing a username would link "View profile"
+  // to a page that may not exist.
+  let username: string | undefined;
+  try {
+    username = await syncProfile(
+      supabase,
+      data.user.id,
+      metadata?.avatar_url ?? null,
+    );
+  } catch (profileSyncError) {
+    console.error("Profile sync error", profileSyncError);
+  }
+
+  return {
+    id: data.user.id,
+    email: data.user.email ?? undefined,
+    display_name: metadata?.full_name ?? undefined,
+    username,
+  };
+}
+
 function useAuthUser() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Simple test-mode bypass for E2E tests where Supabase isn't configured.
-  const testUser = useMemo<SessionUser | null>(() => {
-    if (typeof window === "undefined") return null;
-    if (window.localStorage.getItem("MUSICD_E2E_TEST_USER") === "true") {
-      return {
-        id: "test-user-id",
-        email: "test@example.com",
-        display_name: "Test User",
-      };
-    }
-    return null;
-  }, []);
-
   useEffect(() => {
-    const supabase = getSupabaseClient();
-
-    if (testUser) {
-      setUser(testUser);
-      setLoading(false);
-      return;
-    }
-
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
-
-    supabase.auth.getUser().then(async ({ data, error }) => {
-      if (error) {
-        // "Auth session missing" is the normal logged-out state when no one is signed in.
-        // Avoid treating it as a hard error in development overlays.
-        const isSessionMissing =
-          error.name === "AuthSessionMissingError" ||
-          error.message === "Auth session missing!";
-
-        if (!isSessionMissing) {
-          console.error("Error fetching Supabase user", error.message);
-        }
-
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-
-      if (!data.user) {
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-
-      const baseUsername = `u_${data.user.id.replace(/-/g, "").slice(0, 12)}`;
-      const avatarUrl = (data.user.user_metadata as { avatar_url?: string })
-        ?.avatar_url;
-
-      try {
-        const { data: profileData, error: profileError } = await supabase
-          .from("profiles")
-          .upsert(
-            {
-              id: data.user.id,
-              username: baseUsername,
-              avatar_url: avatarUrl ?? null,
-            },
-            { onConflict: "id" },
-          )
-          .select("username")
-          .single();
-
-        if (profileError) {
-          console.error("Error syncing profile", profileError.message);
-        }
-
-        setUser({
-          id: data.user.id,
-          email: data.user.email ?? undefined,
-          display_name:
-            (data.user.user_metadata as { full_name?: string })?.full_name ??
-            undefined,
-          username: profileData?.username ?? baseUsername,
-        });
-      } catch (profileSyncError) {
-        if (profileSyncError instanceof Error) {
-          console.error("Profile sync error", profileSyncError.message);
-        }
-        setUser({
-          id: data.user.id,
-          email: data.user.email ?? undefined,
-          display_name:
-            (data.user.user_metadata as { full_name?: string })?.full_name ??
-            undefined,
-          username: baseUsername,
-        });
-      } finally {
-        setLoading(false);
-      }
-    });
-  }, [testUser]);
+    loadSessionUser()
+      .then(setUser)
+      .catch((err: unknown) => console.error("Error loading user", err))
+      .finally(() => setLoading(false));
+  }, []);
 
   return { user, setUser, loading } as const;
 }
@@ -183,9 +146,16 @@ export default function HomePage() {
                   {user.display_name ? ` as ${user.display_name}` : ""}
                 </span>
                 {user.username ? (
-                  <Button asChild size="sm" variant="outline">
-                    <Link href={`/${user.username}`}>View profile</Link>
-                  </Button>
+                  <>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/${user.username}`}>View profile</Link>
+                    </Button>
+                    <UsernameDialog
+                      userId={user.id}
+                      username={user.username}
+                      onSaved={(username) => setUser({ ...user, username })}
+                    />
+                  </>
                 ) : null}
                 <Button
                   size="sm"

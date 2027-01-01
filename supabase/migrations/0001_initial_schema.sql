@@ -6,7 +6,7 @@
 -- it into the SQL editor or with `supabase db push`.
 
 -- ---------------------------------------------------------------------------
--- profiles: one row per auth user, upserted on sign-in (app/page.tsx).
+-- profiles: one row per auth user, created on first sign-in (lib/profile.ts).
 -- ---------------------------------------------------------------------------
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
